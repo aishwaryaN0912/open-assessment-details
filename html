@@ -1,0 +1,113 @@
+"""Bootstrap + demo data. `ensure_admin` runs on every start; `python -m app.seed` loads a realistic demo project."""
+from __future__ import annotations
+
+import asyncio
+import random
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .config import get_settings
+from .db import init_db, session_scope
+from .models import (AlertRule, Artifact, Conversation, Decision, Feedback, Member, OntologyTerm, Project, Run, Span, User, uid)
+from .security import hash_password
+
+settings = get_settings()
+DATA = Path(__file__).parent / "seed_data"
+
+
+async def ensure_admin(s: AsyncSession) -> None:
+    if not (await s.execute(select(User).where(User.email == settings.admin_email))).scalar_one_or_none():
+        s.add(User(email=settings.admin_email, name="Platform Admin", title="Platform administrator", role="platform_admin", password_hash=hash_password(settings.admin_password)))
+
+
+async def seed_demo() -> None:
+    from .agents.registry import seed_agents
+    from .context import service as ctx
+
+    await init_db()
+    async with session_scope() as s:
+        await seed_agents(s)
+        await ensure_admin(s)
+        if (await s.execute(select(func.count()).select_from(Project))).scalar():
+            print("projects already exist — skipping demo seed")
+            return
+        users = {}
+        for email, name, title in [("priya@zensar.com", "Priya Nair", "Product owner"), ("arjun@zensar.com", "Arjun Mehta", "Architect"), ("sara@zensar.com", "Sara Lindqvist", "QE lead"), ("dev@zensar.com", "Dev Patel", "Developer")]:
+            u = User(email=email, name=name, title=title, role="member", password_hash=hash_password("demo"))
+            s.add(u)
+            users[email] = u
+        admin = (await s.execute(select(User).where(User.email == settings.admin_email))).scalar_one()
+        p = Project(slug="retail-lending", name="Retail Lending Modernisation", summary="Decision engine and fee-schedule management for personal loans.", kind="Brownfield", tags=["lending", "regulated"], budget_usd=500.0,
+                    settings={"approval_mode": "every", "modules": ["Decisioning", "Fees", "Underwriting"]})
+        s.add(p)
+        await s.flush()
+        s.add_all([Member(project_id=p.id, user_id=admin.id, role="team_admin", gates=[]),
+                   Member(project_id=p.id, user_id=users["priya@zensar.com"].id, role="approver", gates=["stories", "spec"]),
+                   Member(project_id=p.id, user_id=users["arjun@zensar.com"].id, role="approver", gates=["design", "plan", "release"]),
+                   Member(project_id=p.id, user_id=users["sara@zensar.com"].id, role="approver", gates=["test", "release"]),
+                   Member(project_id=p.id, user_id=users["dev@zensar.com"].id, role="member", gates=[])])
+        for f in sorted(DATA.glob("*.md")):
+            if f.name == "glossary.md":
+                continue
+            await ctx.ingest_bytes(s, p.id, {"business_rules.md": "Business rules.md", "requirements.md": "Requirements baseline.md", "architecture.md": "Architecture standards.md", "design_system.md": "Design system.md"}[f.name], f.read_bytes(), user_id=admin.id)
+        for term, kind, d, avoid in [("Application outcome", "glossary", "The result of a lending decision.", ["rejection", "rejected"]), ("Hardship flag", "glossary", "Customer-notified financial difficulty indicator.", []),
+                                     ("Fee schedule", "entity", "Table of fees for a loan product with an effective date.", []), ("Underwriter", "entity", "Person who manually assesses an application.", [])]:
+            s.add(OntologyTerm(project_id=p.id, term=term, kind=kind, definition=d, avoid=avoid))
+        for name, metric, op, thr, win, notify in [("Agent error rate above 5%", "error_rate", ">", 5, 24, "Teams"), ("Groundedness below 90%", "groundedness", "<", 90, 24, "Teams"), ("Daily spend above $50", "daily_spend", ">", 50, 24, "Email"), ("Gate waiting more than 24h", "gate_wait_h", ">", 24, 24, "Teams")]:
+            s.add(AlertRule(project_id=p.id, name=name, metric=metric, op=op, threshold=thr, window_h=win, notify=notify))
+        await _history(s, p, list(users.values()) + [admin])
+    print("demo seed done — log in as admin@zensar.com / demo (or priya@zensar.com / demo)")
+
+
+async def _history(s: AsyncSession, p: Project, users: list[User]) -> None:
+    """~45 finished runs over the last 30 days with spans, decisions and feedback, so dashboards are meaningful on day one."""
+    rnd = random.Random(7)
+    now = datetime.now(timezone.utc)
+    stages = [("stories", "story", "forge-default", "stories"), ("spec", "req", "forge-default", "spec"), ("design", "design", "forge-default", "design"), ("plan", "plan", "forge-reasoning", "plan"), ("build", "be", "forge-default", "code"), ("test", "qa", "forge-default", "tests"), ("release", "rel", "forge-fast", "release")]
+    price = {"forge-fast": (1, 5), "forge-default": (3, 15), "forge-reasoning": (15, 75)}
+    titles = ["Fee schedule maintenance", "Hardship routing", "Underwriter worklist", "Decision API reason codes", "Affordability re-assessment", "Audit stream publishing", "Decline communications", "Four-eyes approval for fees"]
+    for n in range(45):
+        started = now - timedelta(days=rnd.uniform(0.2, 30), hours=rnd.uniform(0, 8))
+        u = rnd.choice(users)
+        conv = Conversation(project_id=p.id, user_id=u.id, title=rnd.choice(titles), created_at=started, updated_at=started)
+        s.add(conv)
+        await s.flush()
+        status = "completed" if rnd.random() < 0.86 else "failed"
+        run = Run(project_id=p.id, conversation_id=conv.id, user_id=u.id, title=conv.title, request=f"Write user stories for {conv.title.lower()}", kind="chain", status=status, mode="every", trace_id=uid() + uid(), started_at=started, stages=[{"key": k} for k, *_ in stages])
+        s.add(run)
+        await s.flush()
+        t, cost, toks = started, 0.0, 0
+        last = rnd.randint(2, 6) if status == "failed" else 6
+        for i, (st, ag, model, kind) in enumerate(stages[: last + 1]):
+            d = rnd.uniform(6, 40)
+            tin, tout = rnd.randint(2500, 9000), rnd.randint(500, 3000)
+            c = (tin * price[model][0] + tout * price[model][1]) / 1e6
+            err = status == "failed" and i == last
+            root = Span(project_id=p.id, run_id=run.id, trace_id=run.trace_id, name=f"agent.{ag}", kind="agent", agent=ag, stage=st, started_at=t, ended_at=t + timedelta(seconds=d), status="error" if err else "ok", model=model, tokens_in=tin, tokens_out=tout, cost_usd=c, attrs={"version": "2.7.0" if (ag == "design" and rnd.random() < 0.5) else "x"})
+            s.add(root)
+            await s.flush()
+            hits = 0 if rnd.random() < 0.08 else rnd.randint(2, 6)
+            s.add(Span(project_id=p.id, run_id=run.id, parent_id=root.id, trace_id=run.trace_id, name="context.search", kind="retrieval", agent=ag, stage=st, started_at=t, ended_at=t + timedelta(milliseconds=rnd.randint(20, 120)), attrs={"hits": hits, "top_score": round(rnd.uniform(0.5, 1), 2), "query": conv.title}))
+            s.add(Span(project_id=p.id, run_id=run.id, parent_id=root.id, trace_id=run.trace_id, name="llm.generate", kind="llm", agent=ag, stage=st, started_at=t + timedelta(seconds=1), ended_at=t + timedelta(seconds=d - 1), model=model, tokens_in=tin, tokens_out=tout, cost_usd=c))
+            if rnd.random() < 0.25:
+                s.add(Span(project_id=p.id, run_id=run.id, parent_id=root.id, trace_id=run.trace_id, name="ado.search", kind="tool", agent=ag, stage=st, started_at=t, ended_at=t + timedelta(seconds=rnd.uniform(0.3, 2)), status="error" if rnd.random() < 0.1 else "ok"))
+            flags = [{"rule": "R2", "title": "No invented limits", "severity": "high", "detail": "demo"}] if rnd.random() < 0.12 else []
+            s.add(Artifact(project_id=p.id, run_id=run.id, conversation_id=conv.id, stage=st, agent=ag, kind=kind, title=f"{st.title()} — {conv.title}", status="approved", flags=flags, citations=[{"name": "Business rules.docx"}] if rnd.random() < 0.94 else [], created_at=t))
+            if st in ("stories", "spec", "design", "plan", "test", "release") and not err:
+                wait = rnd.uniform(60, 3600 * 5)
+                dec = "changes" if rnd.random() < (0.28 if st == "design" else 0.12) else "approve"
+                s.add(Decision(project_id=p.id, run_id=run.id, stage=st, user_id=rnd.choice(users).id, decision=dec, comment="" if dec == "approve" else "Needs revision", wait_seconds=wait, created_at=t + timedelta(seconds=d + wait)))
+                t += timedelta(seconds=wait)
+                if rnd.random() < 0.5:
+                    s.add(Feedback(project_id=p.id, artifact_id="demo", agent=ag, user_id=rnd.choice(users).id, rating=1 if rnd.random() < 0.8 else -1, reason="" if rnd.random() < 0.6 else rnd.choice(["wrong format", "missing detail", "invented value"]), created_at=t))
+            t += timedelta(seconds=d)
+            cost += c
+            toks += tin + tout
+        run.tokens_in, run.tokens_out, run.cost_usd, run.ended_at = toks * 7 // 10, toks * 3 // 10, cost, t
+
+
+if __name__ == "__main__":
+    asyncio.run(seed_demo())
