@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "project": "Ninety One",
+  "agents": [
+    {
+      "agent_key": "be",
+      "version": "",
+      "enabled": true,
+      "overrides": {
+        "context_types": [
+          "arch",
+          "code",
+          "data",
+          "rule",
+          "req"
+        ]
+      },
+      "runs": "2.5.2",
+      "fingerprint": "7adf4e538c4453651e170df8f53aee4273b874bd7f500b05de42fbe3fe0b2ed3"
+    },
+    {
+      "agent_key": "design",
+      "version": "2.9.0",
+      "enabled": true,
+      "overrides": {
+        "context_types": [
+          "design",
+          "onto",
+          "manual",
+          "rule",
+          "req"
+        ],
+        "instructions": "DESIGN SYSTEM, in order:\n1. \"Figma design library\", for component and style names\n2. The approved \"Design baseline\", for values, contrast, layout and keyboard rules\nIf neither is in context, there is no design system.\nComponent guides, build scope files and catalogues labelled \"design\" describe software components, not screen components.\n\nWHERE TO LOOK\n- Screens in scope: Component Guide Workbook v2, CH4 Operations workbench\n- Question text, options and checks: Functional Model Catalog v5.8, \"Guided configuration: question bank\", with the Q number\n- Roles: v5.8, \"Who: roles the platform serves\". Search with this title plus the role, for example \"Who: roles the platform serves Compliance team\"\nDo not use catalogues v5.5 or v5.7, or the first component guide and its workbook.\n\nThe clickable prototypes are illustrative. Use them as ideas, never as a source.\nIdentify investors by unique ID only."
+      },
+      "runs": "2.9.0",
+      "fingerprint": "75700e33420218c81cd1c57864aab7d83a0f1d7cb04dfbd7399f9db71d66ffa3"
+    },
+    {
+      "agent_key": "plan",
+      "version": "3.2.0",
+      "enabled": true,
+      "overrides": {
+        "instructions": "SOURCES, in order:\n1. Newest answered ZQ file, v2.2\n2. Functional Model Catalog v5.8\n3. Component Guide Workbook v2 and Component Guide Draft 2\n4. Sub-ledger design note and build guide, for bookings only\nDo not use the unversioned catalogue, v5.5 or v5.7, or the first component guide and its workbook.\nNever use or quote the pricing template, estimates, resource plan or deck critique. The Platform Developer Guide and Estimation Guide are Zensar internal: use them for ideas, never quote them.\n\nWHERE TO LOOK\n- Decisions: v5.8, \"Open architecture decisions\", with the ID, for example \"AD4 rules notation\"\n- Components, depth, dependencies and tests: Workbook v2, \"Component register: all 49 components\", with the ID, for example \"KC2 guided configuration\"\n- Cloud, tools, environments and test data: the ZQ file, for example \"ZQ16 technology\"\n\"Added by Zensar\", \"to confirm\" and \"assumed\" items are not decisions.\n\nBUILD RULES\n- Keep to the Proof of Value depth in the register. \"Thin build\" means only what it lists.\n- External parties are simulators, except the Finswitch sandbox (ZQ27).\n- The RA is configuration only: no code that names the RA.\nIdentify investors by unique ID only.",
+        "context_types": [
+          "arch",
+          "code",
+          "data",
+          "rule",
+          "reg",
+          "req",
+          "design"
+        ]
+      },
+      "runs": "3.2.0",
+      "fingerprint": "82c86cf5679f30bc951e23a81fb46bad23200260dfa3a66445d87a699d6e16da"
+    },
+    {
+      "agent_key": "req",
+      "version": "4.2.0",
+      "enabled": true,
+      "overrides": {
+        "instructions": "SOURCES, in order:\n1. Customer \"Scope and POC\" document and the newest answered ZQ file\n2. Functional Model Catalog v5.8\n3. Knowledge Graph guide and workbook, for statuses, data checks and recorded RA/OSF values\n4. Sub-ledger design note and posting rules, for bookings only\n\"Added by Zensar\", \"to confirm\", \"Open\" and \"illustrative\" items are open questions, not rules.\n\nWHERE TO LOOK in v5.8\n- What the RA or OSF answers to a question: \"Proof of Value scope\", with the Q number\n- Allowed values and checks: \"Guided configuration: question bank\", with the Q number\n- Who does what: \"Who: roles the platform serves\"\n- Questions already logged, such as retention: \"Open questions for Ninety One\"\n\nIDS\n- Q08 means the v5.8 question bank. For the v5.8 list \"Open questions for Ninety One\", write OQ08.\n- S01 to S21 are v5.8 scenarios. Write Statement Register numbers as SS21.\n\nROLES and WORDS: use those in the approved stories.\nIdentify investors by unique ID only."
+      },
+      "runs": "4.2.0",
+      "fingerprint": "946b292ebaf874bb47e516717d695c9907e1609e128f73a9b4eda342d5c3d9d0"
+    },
+    {
+      "agent_key": "story",
+      "version": "3.5.0",
+      "enabled": true,
+      "overrides": {
+        "instructions": "PROJECT: Ninety One IP is replacing its outsourced back office. The Proof of Value covers the Offshore Sinking Fund (OSF), then the Retirement Annuity (RA) by configuration only.\n\nSOURCES, in order:\n1. Customer \"Scope and POC\" document and newest ZQ answers\n2. Functional Model Catalog v5.8 (ignore older scenario numbers and scope tiers)\n3. Sub-ledger design note and posting rules, for bookings only\n\"Added by Zensar\", \"to confirm\" and \"illustrative\" items are open questions, not rules.\n\nTRACE TO: scenario S01 to S21, sub-function C07.2, answer ZQ32, posting rule PR number. Write Statement Register numbers as SS21.\n\nROLES: Investor, Advisor, Discretionary FSP, Operations team member, Product and compliance user, Compliance team member, Finance user, Data and platform team member, Auditor.\n\nWORDS: advisor, investor, sub-ledger, Proof of Value.\n\nALWAYS\n- Name the product and, for OSF, the investor type: individual, corporate or tax-exempt.\n- Write only \"Must prove\" stories unless asked; label others \"Full build\".\n- Consider configurable rules, audit trail, backdated corrections and human approval of agent proposals.\n- OSF: exchange control, SARB reporting. RA: Regulation 28, two-pot rules, SARS directives.\n- External parties are simulated or sandbox connections.\n\nOUT OF SCOPE: general ledger integration, fund accounting, FICA/AML checks, personal details. Identify investors by unique ID only."
+      },
+      "runs": "3.5.0",
+      "fingerprint": "0deec8d5063256f7657db9619dc6afbdfbc53a800f13d4c32e321ca0c89e8466"
+    }
+  ]
+}
